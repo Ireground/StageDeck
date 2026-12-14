@@ -3,11 +3,29 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
 
+#include "Skins.h"
+
+// Current colours. Changed in place when the skin changes (see Pal::apply).
 namespace Pal
 {
-    const juce::Colour bgTop { 0xff22303f }, bgBottom { 0xff111a23 }, panel { 0xff0e161f }, panelEdge { 0xff2a3a4b },
-        text { 0xffe9eef3 }, dim { 0xff8394a6 }, faint { 0xff3b4d60 }, blue { 0xff5ab4e8 }, gold { 0xfff2c14e },
-        knobTop { 0xff3c4c5e }, knobBottom { 0xff17212b }, badge { 0xff0d151d };
+    inline juce::Colour bgTop, bgBottom, panel, panelEdge, hover, text, dim, faint, blue, gold,
+        knobTop, knobBottom, knobFace, knobPointer, knobRing, badge, well, thumb,
+        wallBackTop, wallBackBottom, wallSideNear, wallSideFar, floorFar, floorNear;
+    inline float shadow = 0.5f, ringWidth = 0.0f;
+    inline int skinIndex = -1;
+
+    inline void apply (int index)
+    {
+        const auto& k = Skins::all[juce::jlimit (0, Skins::count - 1, index)];
+        auto c = [] (juce::uint32 v) { return juce::Colour (v); };
+        bgTop = c (k.bgTop); bgBottom = c (k.bgBottom); panel = c (k.panel); panelEdge = c (k.panelEdge); hover = c (k.hover);
+        text = c (k.text); dim = c (k.dim); faint = c (k.faint); blue = c (k.accent); gold = c (k.highlight);
+        knobTop = c (k.knobTop); knobBottom = c (k.knobBottom); knobFace = c (k.knobFace); knobPointer = c (k.knobPointer);
+        knobRing = c (k.knobRing); badge = c (k.badge); well = c (k.well); thumb = c (k.thumb);
+        wallBackTop = c (k.wallBackTop); wallBackBottom = c (k.wallBackBottom); wallSideNear = c (k.wallSideNear);
+        wallSideFar = c (k.wallSideFar); floorFar = c (k.floorFar); floorNear = c (k.floorNear);
+        shadow = k.shadow; ringWidth = k.ringWidth; skinIndex = index;
+    }
 }
 
 juce::Font uiFont (float h, bool bold = false);
@@ -17,6 +35,7 @@ class ProRLook : public juce::LookAndFeel_V4
 {
 public:
     ProRLook();
+    void refreshColours();
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
     void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
                            juce::Slider::SliderStyle, juce::Slider&) override;
@@ -117,6 +136,8 @@ private:
     void timerCallback() override;
     void showIconMenu();
     void applyRoomPreset (int index);
+    void setSkin (int index, bool save);
+    void checkSkinFile();
 
     StageDeckProcessor& proc;
     ProRLook look;
@@ -124,8 +145,11 @@ private:
     Knob brightness, roomSize, reverb, decay, distLevel, width, mix, output;
     StageView stage;
     InfoPanel info;
-    juce::Slider heightSlider;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> heightAttachment;
+    juce::Slider heightSlider, lrSlider, distSlider;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> heightAttachment, lrAttachment, distAttachment;
+    juce::ComboBox skinBox;
+    juce::Time skinFileTime;
+    int skinPoll = 0;
     juce::TextButton iconButton;
     juce::ComboBox roomPresets;
     juce::ToggleButton showOthers { STAGEDECK_SEND ? "Show other tracks" : "Show other StageDeck tracks" };
@@ -136,7 +160,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> linkAttachment;
    #endif
 
-    juce::Rectangle<int> headerArea, knobArea, middleArea, bottomArea, heightArea;
+    juce::Rectangle<int> headerArea, knobArea, middleArea, bottomArea, heightArea, lrArea, distArea;
     float sc = 1.0f;
     int lastIcon = -1;
 

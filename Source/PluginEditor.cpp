@@ -12,10 +12,16 @@ Font uiFont (float h, bool bold)
 //==============================================================================
 ProRLook::ProRLook()
 {
+    if (Pal::skinIndex < 0) Pal::apply (Skins::loadIndex());
+    refreshColours();
+}
+
+void ProRLook::refreshColours()
+{
     setColour (PopupMenu::backgroundColourId, Pal::panel);
     setColour (PopupMenu::textColourId, Pal::text);
     setColour (PopupMenu::highlightedBackgroundColourId, Pal::blue.withAlpha (0.35f));
-    setColour (PopupMenu::highlightedTextColourId, Colours::white);
+    setColour (PopupMenu::highlightedTextColourId, Pal::text);
     setColour (ComboBox::textColourId, Pal::text);
     setColour (ComboBox::backgroundColourId, Pal::panel);
     setColour (ComboBox::outlineColourId, Pal::panelEdge);
@@ -51,19 +57,25 @@ void ProRLook::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float 
     }
 
     // body
-    g.setColour (Colours::black.withAlpha (0.5f));
+    if (Pal::ringWidth > 0.0f)
+    {
+        const float rr = r + Pal::ringWidth * uiScale;
+        g.setColour (Pal::knobRing.withAlpha (s.isMouseOverOrDragging() ? 1.0f : 0.85f));
+        g.fillEllipse (c.x - rr, c.y - rr, rr * 2, rr * 2);
+    }
+    g.setColour (Colours::black.withAlpha (Pal::shadow));
     g.fillEllipse (c.x - r, c.y - r + 2.0f * uiScale, r * 2, r * 2);
     ColourGradient grad (Pal::knobTop, c.x, c.y - r, Pal::knobBottom, c.x, c.y + r, false);
     g.setGradientFill (grad);
     g.fillEllipse (c.x - r, c.y - r, r * 2, r * 2);
-    g.setColour (Colours::white.withAlpha (0.12f));
+    g.setColour (Colours::white.withAlpha (Pal::ringWidth > 0.0f ? 0.6f : 0.12f));
     g.drawEllipse (c.x - r + 0.5f, c.y - r + 0.5f, r * 2 - 1, r * 2 - 1, 1.0f);
     if (big)
     {
         const float ri = r * 0.82f;
-        g.setColour (Colour (0xff131c26));
+        g.setColour (Pal::knobFace);
         g.fillEllipse (c.x - ri, c.y - ri, ri * 2, ri * 2);
-        g.setColour (Pal::text);
+        g.setColour (Pal::knobFace.getPerceivedBrightness() > 0.5f ? Pal::knobPointer : Colours::white);
         g.setFont (uiFont (r * 0.34f, true));
         g.drawText (s.getTextFromValue (s.getValue()), Rectangle<float> (c.x - ri, c.y - r * 0.2f, ri * 2, r * 0.4f), Justification::centred);
     }
@@ -71,27 +83,49 @@ void ProRLook::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float 
     // pointer
     const auto p1 = c.getPointOnCircumference (big ? r * 0.86f : r * 0.3f, angle);
     const auto p2 = c.getPointOnCircumference (r * 0.95f, angle);
-    g.setColour (Colours::white);
+    g.setColour (Pal::knobPointer);
     g.drawLine ({ p1, p2 }, (big ? 3.0f : 2.4f) * uiScale);
 }
 
-void ProRLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider& s)
+void ProRLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle style, Slider& s)
 {
     auto b = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
-    const float cxp = b.getCentreX();
-    g.setColour (Pal::faint);
-    g.fillRoundedRectangle (cxp - 2.0f * uiScale, b.getY(), 4.0f * uiScale, b.getHeight(), 2.0f * uiScale);
-
-    // ear-level marker
-    const float mid = b.getCentreY();
-    g.setColour (Pal::dim);
-    g.drawLine (cxp - 9 * uiScale, mid, cxp + 9 * uiScale, mid, 1.0f);
-
-    g.setColour (Pal::blue.withAlpha (s.isMouseOverOrDragging() ? 1.0f : 0.8f));
-    g.fillRoundedRectangle (cxp - 2.0f * uiScale, jmin (pos, mid), 4.0f * uiScale, std::abs (mid - pos), 2.0f * uiScale);
-
+    const bool horiz = style == Slider::LinearHorizontal;
+    const bool fromCentre = ! (bool) s.getProperties()["fromStart"];
+    const float t = 4.0f * uiScale;
+    const auto col = Pal::blue.withAlpha (s.isMouseOverOrDragging() ? 1.0f : 0.8f);
     const float tw = 22.0f * uiScale, th = 9.0f * uiScale;
-    g.setColour (Colours::black.withAlpha (0.5f));
+
+    if (horiz)
+    {
+        const float cy = b.getCentreY(), mid = b.getCentreX();
+        g.setColour (Pal::faint);
+        g.fillRoundedRectangle (b.getX(), cy - t * 0.5f, b.getWidth(), t, t * 0.5f);
+        g.setColour (Pal::dim);
+        g.drawLine (mid, cy - 7 * uiScale, mid, cy + 7 * uiScale, 1.0f);
+        const float from = fromCentre ? mid : b.getX();
+        g.setColour (col);
+        g.fillRoundedRectangle (jmin (pos, from), cy - t * 0.5f, std::abs (pos - from), t, t * 0.5f);
+        g.setColour (Colours::black.withAlpha (Pal::shadow));
+        g.fillRoundedRectangle (pos - th * 0.5f, cy - tw * 0.5f + 1.5f, th, tw, th * 0.5f);
+        g.setColour (Pal::gold);
+        g.fillRoundedRectangle (pos - th * 0.5f, cy - tw * 0.5f, th, tw, th * 0.5f);
+        return;
+    }
+
+    const float cxp = b.getCentreX(), mid = b.getCentreY();
+    g.setColour (Pal::faint);
+    g.fillRoundedRectangle (cxp - t * 0.5f, b.getY(), t, b.getHeight(), t * 0.5f);
+    if (fromCentre)
+    {
+        // ear-level marker
+        g.setColour (Pal::dim);
+        g.drawLine (cxp - 9 * uiScale, mid, cxp + 9 * uiScale, mid, 1.0f);
+    }
+    const float from = fromCentre ? mid : b.getBottom();
+    g.setColour (col);
+    g.fillRoundedRectangle (cxp - t * 0.5f, jmin (pos, from), t, std::abs (from - pos), t * 0.5f);
+    g.setColour (Colours::black.withAlpha (Pal::shadow));
     g.fillRoundedRectangle (cxp - tw * 0.5f, pos - th * 0.5f + 1.5f, tw, th, th * 0.5f);
     g.setColour (Pal::gold);
     g.fillRoundedRectangle (cxp - tw * 0.5f, pos - th * 0.5f, tw, th, th * 0.5f);
@@ -100,7 +134,7 @@ void ProRLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float 
 void ProRLook::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
 {
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (down ? Pal::blue.withAlpha (0.25f) : (over ? Colour (0xff1a2633) : Pal::panel));
+    g.setColour (down ? Pal::blue.withAlpha (0.25f) : (over ? Pal::hover : Pal::panel));
     g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
     g.setColour (over ? Pal::blue.withAlpha (0.7f) : Pal::panelEdge);
     g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
@@ -122,7 +156,7 @@ void ProRLook::drawToggleButton (Graphics& g, ToggleButton& b, bool over, bool)
     g.setColour (on ? Pal::blue.withAlpha (0.85f) : Pal::faint);
     g.fillRoundedRectangle (sw, h * 0.5f);
     const float d = h - 4.0f;
-    g.setColour (Colours::white);
+    g.setColour (Pal::thumb);
     g.fillEllipse (on ? sw.getRight() - d - 2.0f : sw.getX() + 2.0f, sw.getY() + 2.0f, d, d);
     g.setColour (over ? Pal::text : Pal::dim);
     g.setFont (uiFont (12.0f * uiScale, true));
@@ -132,7 +166,7 @@ void ProRLook::drawToggleButton (Graphics& g, ToggleButton& b, bool over, bool)
 void ProRLook::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& box)
 {
     auto r = Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
-    g.setColour (box.isMouseOver (true) ? Colour (0xff1a2633) : Pal::panel);
+    g.setColour (box.isMouseOver (true) ? Pal::hover : Pal::panel);
     g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
     g.setColour (box.isMouseOver (true) ? Pal::blue.withAlpha (0.7f) : Pal::panelEdge);
     g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
@@ -300,15 +334,15 @@ void StageView::paint (Graphics& g)
     auto quad = [] (Point<float> a, Point<float> b, Point<float> c, Point<float> d)
     { Path p; p.startNewSubPath (a); p.lineTo (b); p.lineTo (c); p.lineTo (d); p.closeSubPath(); return p; };
 
-    g.setGradientFill (ColourGradient (Colour (0xff1c2a39), cx, blT.y, Colour (0xff15202b), cx, bl.y, false));
+    g.setGradientFill (ColourGradient (Pal::wallBackTop, cx, blT.y, Pal::wallBackBottom, cx, bl.y, false));
     g.fillPath (quad (blT, brT, br, bl));
-    g.setGradientFill (ColourGradient (Colour (0xff172330), fl.x, 0, Colour (0xff1d2b3a), bl.x, 0, false));
+    g.setGradientFill (ColourGradient (Pal::wallSideNear, fl.x, 0, Pal::wallSideFar, bl.x, 0, false));
     g.fillPath (quad (flT, blT, bl, fl));
-    g.setGradientFill (ColourGradient (Colour (0xff172330), fr.x, 0, Colour (0xff1d2b3a), br.x, 0, false));
+    g.setGradientFill (ColourGradient (Pal::wallSideNear, fr.x, 0, Pal::wallSideFar, br.x, 0, false));
     g.fillPath (quad (brT, frT, fr, br));
 
     // floor
-    g.setGradientFill (ColourGradient (Colour (0xff1f3042), cx, bl.y, Colour (0xff2a4057), cx, fl.y, false));
+    g.setGradientFill (ColourGradient (Pal::floorFar, cx, bl.y, Pal::floorNear, cx, fl.y, false));
     g.fillPath (quad (bl, br, fr, fl));
 
     // grid
@@ -395,7 +429,7 @@ void StageView::paint (Graphics& g)
         }
 
         // shadow + height stem
-        g.setColour (Colours::black.withAlpha (0.35f * alpha));
+        g.setColour (Colours::black.withAlpha (0.7f * Pal::shadow * alpha));
         g.fillEllipse (fp.x - r * 0.9f, fp.y - r * 0.28f, r * 1.8f, r * 0.56f);
         if (std::abs (ip.y - fp.y) > 2.0f)
         {
@@ -598,7 +632,7 @@ void InfoPanel::paint (Graphics& g)
     g.drawText ("DIRECT SOUND EQ", r.removeFromTop (14 * uiScale), Justification::centredLeft);
     r.removeFromTop (4 * uiScale);
     auto eq = r;
-    g.setColour (Colour (0xff0a1118));
+    g.setColour (Pal::well);
     g.fillRoundedRectangle (eq, 5.0f * uiScale);
 
     const float dbTop = 8.0f, dbBot = -26.0f;
@@ -671,6 +705,31 @@ StageDeckEditor::StageDeckEditor (StageDeckProcessor& p)
     addAndMakeVisible (heightSlider);
     heightAttachment = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (p.apvts, ParamIDs::height, heightSlider);
     heightSlider.setDoubleClickReturnValue (true, 0.5);
+
+    // Left / Right and Distance sliders: move the sound along one axis only (both stay automatable)
+    lrSlider.setSliderStyle (Slider::LinearHorizontal);
+    lrSlider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    addAndMakeVisible (lrSlider);
+    lrAttachment = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (p.apvts, ParamIDs::posX, lrSlider);
+    lrSlider.setDoubleClickReturnValue (true, 0.0);
+    lrSlider.setTooltip ("Left / Right");
+
+    distSlider.setSliderStyle (Slider::LinearVertical);
+    distSlider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    distSlider.getProperties().set ("fromStart", true);
+    addAndMakeVisible (distSlider);
+    distAttachment = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (p.apvts, ParamIDs::depth, distSlider);
+    distSlider.setDoubleClickReturnValue (true, 0.0);
+    distSlider.setTooltip ("Distance");
+
+    // skin menu (shared by all Ireground plugins)
+    for (int i = 0; i < Skins::count; ++i)
+        skinBox.addItem ("SKIN: " + String (Skins::all[i].name).toUpperCase(), i + 1);
+    skinBox.setSelectedId (Pal::skinIndex + 1, dontSendNotification);
+    skinBox.onChange = [this] { setSkin (skinBox.getSelectedId() - 1, true); };
+    skinBox.setTooltip ("Changes the look of all Ireground plugins");
+    addAndMakeVisible (skinBox);
+    skinFileTime = Skins::fileTime();
 
     iconButton.onClick = [this] { showIconMenu(); };
     addAndMakeVisible (iconButton);
@@ -751,8 +810,36 @@ void StageDeckEditor::showIconMenu()
                      });
 }
 
+void StageDeckEditor::setSkin (int index, bool save)
+{
+    index = jlimit (0, Skins::count - 1, index);
+    if (save)
+    {
+        Skins::saveIndex (index);
+        skinFileTime = Skins::fileTime();
+    }
+    if (index != Pal::skinIndex) Pal::apply (index);
+    look.refreshColours();
+    skinBox.setSelectedId (index + 1, dontSendNotification);
+    sendLookAndFeelChange();
+    repaint();
+}
+
+void StageDeckEditor::checkSkinFile()
+{
+    const auto t = Skins::fileTime();
+    if (t != skinFileTime)
+    {
+        skinFileTime = t;
+        setSkin (Skins::loadIndex(), false);
+    }
+    else if (skinBox.getSelectedId() != Pal::skinIndex + 1)
+        setSkin (Pal::skinIndex, false);   // another StageDeck window in this session changed it
+}
+
 void StageDeckEditor::timerCallback()
 {
+    if (++skinPoll >= 30) { skinPoll = 0; checkSkinFile(); }
     stage::Scene s;
     stage::computeScene (proc.currentSceneParams(), s);
     info.setScene (s, proc.currentSceneParams().fs, proc.isSendMode());
@@ -800,8 +887,26 @@ void StageDeckEditor::paint (Graphics& g)
     auto ha = heightArea.toFloat();
     g.setColour (Pal::dim);
     g.setFont (uiFont (10.0f * sc, true));
+    g.setColour (Pal::text);
+    g.setFont (uiFont (8.5f * sc, true));
+    g.drawText ("HEIGHT", ha.removeFromTop (13 * sc), Justification::centred);
+    g.setColour (Pal::dim);
+    g.setFont (uiFont (10.0f * sc, true));
     g.drawText ("HIGH", ha.removeFromTop (14 * sc), Justification::centred);
     g.drawText ("LOW", ha.removeFromBottom (14 * sc), Justification::centred);
+
+    auto da = distArea.toFloat();
+    g.setColour (Pal::text);
+    g.setFont (uiFont (8.5f * sc, true));
+    g.drawText ("DIST.", da.removeFromTop (13 * sc), Justification::centred);
+    g.setColour (Pal::dim);
+    g.setFont (uiFont (10.0f * sc, true));
+    g.drawText ("FAR", da.removeFromTop (14 * sc), Justification::centred);
+    g.drawText ("NEAR", da.removeFromBottom (14 * sc), Justification::centred);
+
+    auto la = lrArea.toFloat();
+    g.drawText ("LEFT", la.removeFromLeft (44 * sc), Justification::centred);
+    g.drawText ("RIGHT", la.removeFromRight (44 * sc), Justification::centred);
 
 }
 
@@ -822,6 +927,8 @@ void StageDeckEditor::resized()
 
     auto hd = headerArea.reduced ((int) (14 * sc), (int) (9 * sc));
     iconButton.setBounds (hd.removeFromRight ((int) (330 * sc)));
+    hd.removeFromRight ((int) (10 * sc));
+    skinBox.setBounds (hd.removeFromRight ((int) (170 * sc)));
 
     // knob row: 3 | big | 4
     auto k = knobArea.reduced ((int) (20 * sc), (int) (8 * sc));
@@ -837,9 +944,16 @@ void StageDeckEditor::resized()
     info.setBounds (m.removeFromRight ((int) (285 * sc)));
     m.removeFromRight ((int) (8 * sc));
     heightArea = m.removeFromRight ((int) (38 * sc));
-    heightSlider.setBounds (heightArea.reduced (0, (int) (18 * sc)));
+    heightSlider.setBounds (heightArea.withTrimmedTop ((int) (31 * sc)).withTrimmedBottom ((int) (18 * sc)));
     m.removeFromRight ((int) (4 * sc));
+    lrArea = m.removeFromBottom ((int) (30 * sc));
+    m.removeFromBottom ((int) (2 * sc));
+    distArea = m.removeFromLeft ((int) (38 * sc));
+    distSlider.setBounds (distArea.withTrimmedTop ((int) (31 * sc)).withTrimmedBottom ((int) (18 * sc)));
+    m.removeFromLeft ((int) (4 * sc));
     stage.setBounds (m);
+    lrArea = lrArea.withLeft (m.getX()).withRight (m.getRight());
+    lrSlider.setBounds (lrArea.reduced ((int) (48 * sc), 0));
 
     auto bb = bottomArea.reduced ((int) (14 * sc), (int) (7 * sc));
     roomPresets.setBounds (bb.removeFromLeft ((int) (190 * sc)));
